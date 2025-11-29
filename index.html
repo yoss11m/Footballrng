@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Footballer Card RNG</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+        }
+        .tab-button.active {
+            @apply bg-blue-600 text-white shadow-lg;
+        }
+        .spin-button {
+            transition: all 0.3s ease;
+        }
+        .spin-button:not([disabled]):hover {
+            @apply bg-red-700 shadow-xl scale-[1.02];
+        }
+        .spin-button[disabled] {
+            @apply bg-gray-400 cursor-not-allowed;
+        }
+        /* Custom Keyframes for Spin Animation */
+        @keyframes spin-roll {
+            0% { transform: translateY(-50px); opacity: 0; }
+            50% { transform: translateY(0); opacity: 1; filter: blur(5px); }
+            100% { transform: translateY(10px); opacity: 1; filter: blur(0); }
+        }
+        .spinning-result {
+            animation: spin-roll 2s ease-out;
+        }
+        /* Hide content until loaded or if in initial empty state */
+        .game-active-content {
+            transition: opacity 0.5s ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8 flex justify-center items-start">
+
+    <div id="game-container" class="w-full max-w-4xl bg-white shadow-2xl rounded-xl p-4 sm:p-8">
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-center text-gray-800 mb-6 flex items-center justify-center">
+            <i class="fas fa-trophy text-yellow-500 mr-3"></i> Footballer Card RNG
+        </h1>
+
+        <!-- Header Panel: Money and User ID -->
+        <div class="bg-blue-50 p-4 rounded-lg shadow-md mb-6">
+            <div class="flex flex-col sm:flex-row justify-between items-center">
+                <div class="text-center sm:text-left mb-2 sm:mb-0">
+                    <p class="text-sm font-medium text-gray-600">Total Money</p>
+                    <p id="money-display" class="text-3xl font-bold text-green-600">$0</p>
+                </div>
+                <div class="text-center sm:text-right">
+                    <p class="text-sm font-medium text-gray-600">Equipped Player (Money/sec)</p>
+                    <p id="equipped-mps-display" class="text-xl font-bold text-blue-600">None ($0)</p>
+                    <p id="multiplier-display" class="text-xs font-semibold text-blue-500 mt-1">Multiplier: x1</p>
+                </div>
+            </div>
+            <p id="user-id-display" class="text-xs text-gray-400 mt-2 text-center sm:text-left overflow-x-auto whitespace-nowrap">User ID: Loading...</p>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="flex justify-center mb-6 space-x-2 sm:space-x-4">
+            <button class="tab-button active px-4 py-2 rounded-lg font-semibold text-sm sm:text-base transition duration-200" data-tab="spin">
+                <i class="fas fa-futbol text-red-500 mr-2"></i> Spin for Player
+            </button>
+            <button class="tab-button px-4 py-2 rounded-lg font-semibold text-sm sm:text-base text-gray-700 hover:bg-gray-100 transition duration-200" data-tab="inventory">
+                <i class="fas fa-id-card-clip mr-2"></i> Player Inventory
+            </button>
+            <button class="tab-button px-4 py-2 rounded-lg font-semibold text-sm sm:text-base text-gray-700 hover:bg-gray-100 transition duration-200" data-tab="shop">
+                <i class="fas fa-store mr-2"></i> Shop
+            </button>
+        </div>
+
+        <!-- Tab Content -->
+        <!-- Content visibility controlled by JS based on load status -->
+        <div id="tab-content" class="min-h-[400px]">
+            <!-- Spin Tab Content -->
+            <div id="spin-tab" class="tab-pane active">
+                <div class="bg-gray-50 p-6 rounded-xl shadow-inner text-center">
+                    <h2 class="text-2xl font-bold text-gray-700 mb-4">Spin for a New Footballer Card!</h2>
+                    <div id="spin-boost-display" class="text-sm font-medium text-purple-600 mb-3 hidden game-active-content opacity-0">
+                        <i class="fas fa-star mr-1"></i> Luck Boosts Remaining: <span id="boost-count">0</span>
+                    </div>
+
+                    <!-- Spin Result Display -->
+                    <div id="spin-result-container" class="min-h-[100px] mb-6 flex justify-center items-center">
+                        <p class="text-gray-500 italic">Click the Spin button to get started.</p>
+                    </div>
+
+                    <!-- Spin Button and Cooldown -->
+                    <button id="spin-button" class="spin-button w-full sm:w-2/3 lg:w-1/2 py-4 text-xl font-extrabold text-white rounded-xl bg-red-600 shadow-lg transition duration-300 transform" onclick="startSpin()" disabled>
+                        <i class="fas fa-lock mr-2"></i> Load Data First
+                    </button>
+                    <p id="cooldown-display" class="mt-3 text-sm font-medium text-gray-600">Cooldown: Ready!</p>
+                </div>
+
+                <!-- Rarity Table -->
+                <div class="game-active-content opacity-0">
+                    <h3 class="text-xl font-semibold text-gray-700 mt-8 mb-4">Player Rarity Table</h3>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full bg-white border border-gray-200 rounded-lg shadow-sm">
+                            <thead>
+                                <tr class="bg-gray-100 text-left text-xs font-semibold uppercase tracking-wider text-gray-600">
+                                    <th class="py-3 px-4 rounded-tl-lg">Player</th>
+                                    <th class="py-3 px-4">Rarity Tier</th>
+                                    <th class="py-3 px-4">Chance</th>
+                                    <th class="py-3 px-4 rounded-tr-lg">Money/Sec</th>
+                                </tr>
+                            </thead>
+                            <tbody id="rarity-table-body" class="divide-y divide-gray-200">
+                                <!-- Rarity data will be populated here by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <!-- Data Management Buttons (Updated with Load Data) -->
+                <div class="mt-8 pt-4 border-t border-gray-200 flex flex-col sm:flex-row justify-center space-y-3 sm:space-y-0 sm:space-x-4">
+                    
+                    <!-- NEW LOAD DATA BUTTON -->
+                    <button id="load-data-button" onclick="loadDataFromFirestore()" 
+                            class="px-6 py-3 rounded-xl font-semibold text-white bg-green-600 hover:bg-green-700 transition duration-200 shadow-lg">
+                        <i class="fas fa-download mr-2"></i> Load Data
+                    </button>
+
+                    <button id="save-data-button" onclick="saveDataExplicitly()" 
+                            class="px-6 py-3 rounded-xl font-semibold text-white bg-blue-600 hover:bg-blue-700 transition duration-200 shadow-lg" disabled>
+                        <i class="fas fa-save mr-2"></i> Save Data
+                    </button>
+                    <button id="reset-data-button" onclick="showResetConfirmation()" 
+                            class="px-6 py-3 rounded-xl font-semibold text-white bg-red-600 hover:bg-red-700 transition duration-200 shadow-lg" disabled>
+                        <i class="fas fa-trash-alt mr-2"></i> Reset Data
+                    </button>
+                </div>
+            </div>
+
+            <!-- Inventory Tab Content -->
+            <div id="inventory-tab" class="tab-pane hidden game-active-content opacity-0">
+                <h2 class="text-2xl font-bold text-gray-700 mb-4">Your Player Card Inventory</h2>
+                 <p id="slot-capacity-display" class="text-sm text-gray-500 mb-4">Max copies per card: 3 | Equip Slot Status: Single Equip Slot</p>
+                <div id="inventory-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <p class="text-gray-500 italic col-span-full">Inventory requires data to be loaded.</p>
+                </div>
+            </div>
+
+            <!-- Shop Tab Content -->
+            <div id="shop-tab" class="tab-pane hidden game-active-content opacity-0">
+                <h2 class="text-2xl font-bold text-gray-700 mb-4">Upgrades Shop</h2>
+                <div id="shop-items-list" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Shop items will be rendered here by JavaScript -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Custom Modal for Notifications/Confirmations -->
+        <div id="modal-container" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4 z-50">
+            <div class="bg-white p-6 rounded-lg shadow-2xl w-full max-w-sm text-center transform transition-all duration-300 scale-95 opacity-0" id="modal-content">
+                <i id="modal-icon" class="text-4xl mb-3"></i>
+                <h3 id="modal-title" class="text-xl font-bold mb-2 text-gray-800"></h3>
+                <p id="modal-message" class="text-gray-600 mb-4"></p>
+                
+                <!-- Default Single Button -->
+                <button id="modal-single-button" onclick="closeModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-blue-700 transition">
+                    Got it!
+                </button>
+
+                <!-- Confirmation Buttons (Hidden by default) -->
+                <div id="modal-confirm-buttons" class="hidden flex justify-center space-x-4">
+                    <button id="modal-confirm-cancel" onclick="closeModal()" class="bg-gray-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-gray-600 transition">
+                        Cancel
+                    </button>
+                    <button id="modal-confirm-action" class="bg-red-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-700 transition">
+                        Confirm Action
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase Imports -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        // IMPORTED getDoc for explicit load
+        import { getFirestore, doc, setDoc, onSnapshot, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Game data structure - Updated with Footballers
+        const GAME_DATA = [
+            { name: "Bernardo Silva", rarity: 45, mps: 10, tier: "Common", color: "bg-gray-500" },
+            { name: "Arda Guler", rarity: 20, mps: 20, tier: "Uncommon", color: "bg-green-500" },
+            { name: "Iniesta", rarity: 15, mps: 50, tier: "Rare", color: "bg-blue-500" },
+            { name: "De Bruyne", rarity: 10, mps: 1000, tier: "Epic", color: "bg-purple-600" },
+            { name: "Toni Kroos", rarity: 5, mps: 2500, tier: "Legendary", color: "bg-yellow-500" },
+            { name: "Xavi", rarity: 4, mps: 5000, tier: "Mythic", color: "bg-red-600" },
+            { name: "Luka Modric", rarity: 1, mps: 10000, tier: "Godly", color: "bg-indigo-700" },
+        ];
+        
+        // Shop Items Definition
+        const SHOP_ITEMS = {
+            '2x_MONEY': { 
+                name: '2x Money Multiplier', 
+                cost: 100000, 
+                effect: 'Permanently doubles all Money/sec generation.',
+                icon: 'fas fa-sack-dollar',
+                stateKey: 'multiplier',
+                maxPurchases: 1,
+            },
+            'SLOT_UPGRADE': { 
+                name: 'Dual Equip Slots', 
+                cost: 250000, 
+                effect: 'Allows you to equip a second player, doubling your potential base Money/sec.',
+                icon: 'fas fa-layer-group',
+                stateKey: 'dualEquip',
+                maxPurchases: 1,
+            },
+            'LUCK_BOOST': { 
+                name: '2x Luck (10 Spins)', 
+                cost: 75000, 
+                effect: 'Next 10 spins have double the chance for Epic+ players.',
+                icon: 'fas fa-dice',
+                stateKey: 'spinBoosts',
+                maxPurchases: Infinity,
+            },
+            'LEGENDARY_SPIN': { 
+                name: 'Guaranteed Legendary+ Spin', 
+                cost: 400000, 
+                effect: 'Your next spin is guaranteed to be Legendary, Mythic, or Godly.',
+                icon: 'fas fa-crown',
+                stateKey: 'guaranteedLegendary',
+                maxPurchases: Infinity,
+            },
+            'NO_COOLDOWN': { 
+                name: 'No Cooldown Upgrade', 
+                cost: 300000, 
+                effect: 'Permanently removes the spin cooldown!',
+                icon: 'fas fa-bolt',
+                stateKey: 'noCooldown',
+                maxPurchases: 1,
+            },
+        };
+
+        // Expose to global scope for button handlers
+        window.GAME_DATA = GAME_DATA;
+        window.startSpin = startSpin;
+        window.equipGame = equipGame;
+        window.sellGame = sellGame;
+        window.closeModal = closeModal;
+        window.buyItem = buyItem; 
+        
+        // Expose new data management functions
+        window.saveDataExplicitly = saveDataExplicitly;
+        window.showResetConfirmation = showResetConfirmation;
+        window.resetData = resetData; 
+        // Expose new load data function
+        window.loadDataFromFirestore = loadDataFromFirestore;
+        
+        let app;
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false;
+        let isDataLoaded = false;
+        let unsubscribeRealtime = null; // To hold the unsubscribe function for onSnapshot
+
+        // Game State (Global)
+        let gameState = {
+            money: 0,
+            inventory: [],
+            equippedPlayers: [],
+            lastSpinTime: 0,
+            moneyPerSecond: 0,
+            cooldownDuration: 6000, // 6 seconds
+            spinDuration: 2000, // 2 seconds (visual)
+            
+            // Shop State Variables
+            multiplier: 1, // Starts at x1
+            dualEquip: false, // NEW: Can equip 2 players
+            noCooldown: false, // Starts false
+            spinBoosts: 0, // Starts at 0
+            guaranteedLegendary: false, // Starts false
+        };
+        
+        // Default initial state for easy reset
+        const INITIAL_GAME_STATE = JSON.parse(JSON.stringify(gameState));
+        
+        let gameLoopInterval = null;
+        let updateCooldownInterval = null;
+
+        // --- Firebase/Auth/Init Functions ---
+
+        async function initFirebase() {
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // Crucial: We only authenticate here. Data loading is now user-triggered.
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        document.getElementById('user-id-display').textContent = `User ID: ${userId}`;
+                        isAuthReady = true;
+                        // Initial UI update to show $0 and enable Load button
+                        updateUI();
+                        document.getElementById('load-data-button').disabled = false;
+
+                    } else {
+                        // Attempt silent sign-in if initialAuthToken is available
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error("Firebase initialization failed:", error);
+            }
+        }
+
+        function getGameDataRef() {
+            if (!db || !userId) return null;
+            // Private user data path
+            const path = `/artifacts/${appId}/users/${userId}/game_data`;
+            return doc(db, path, "rng_profile");
+        }
+        
+        /**
+         * Loads initial game state from Firestore (GET DOC).
+         */
+        async function loadDataFromFirestore() {
+            if (!isAuthReady || !db || !userId) {
+                showModal("Authentication Error", "Please ensure you are connected to the internet and authenticated.", 'fas fa-exclamation-triangle', 'text-red-500');
+                return;
+            }
+            
+            // Disable the load button while loading
+            const loadButton = document.getElementById('load-data-button');
+            loadButton.disabled = true;
+            loadButton.innerHTML = '<i class="fas fa-spinner animate-spin mr-2"></i> Loading...';
+
+            try {
+                const docRef = getGameDataRef();
+                const docSnap = await getDoc(docRef);
+
+                if (docSnap.exists()) {
+                    const loadedData = docSnap.data();
+                    
+                    // Apply loaded data
+                    updateGameStateFromData(loadedData);
+                    
+                    // Now that data is loaded, set up the real-time listener and start loops
+                    setupRealtimeListener();
+                    
+                    showModal("Data Loaded!", "Your last saved progress has been successfully restored.", 'fas fa-check-circle', 'text-green-500');
+
+                } else {
+                    // No existing data, initialize a fresh state and save it
+                    console.log("No game state found, starting fresh. Initializing state...");
+                    
+                    // Reset to initial state
+                    updateGameStateFromData(INITIAL_GAME_STATE);
+                    
+                    // Save and then setup listener
+                    await saveGameState();
+                    setupRealtimeListener();
+
+                    showModal("New Game Started", "No saved data found. Starting a new profile.", 'fas fa-star', 'text-blue-500');
+                }
+                
+                isDataLoaded = true;
+                updateUIAfterLoad(); // Enable game functionality
+
+            } catch (error) {
+                console.error("Error loading game state:", error);
+                showModal("Load Error", "Failed to load data. Please try again.", 'fas fa-bomb', 'text-red-500');
+            } finally {
+                // Re-enable/update button state
+                loadButton.innerHTML = '<i class="fas fa-download mr-2"></i> Data Loaded';
+            }
+        }
+
+        /**
+         * Updates the global gameState object based on loaded data.
+         */
+        function updateGameStateFromData(loadedData) {
+            gameState.money = loadedData.money || 0;
+            gameState.inventory = loadedData.inventory || [];
+            
+            // Handle equipped players
+            gameState.equippedPlayers = loadedData.equippedPlayers || []; 
+
+            gameState.lastSpinTime = loadedData.lastSpinTime || 0;
+            
+            // Load Shop State with defaults
+            gameState.multiplier = loadedData.multiplier !== undefined ? loadedData.multiplier : 1;
+            gameState.dualEquip = loadedData.dualEquip !== undefined ? loadedData.dualEquip : false;
+            gameState.noCooldown = loadedData.noCooldown !== undefined ? loadedData.noCooldown : false;
+            gameState.spinBoosts = loadedData.spinBoosts !== undefined ? loadedData.spinBoosts : 0;
+            gameState.guaranteedLegendary = loadedData.guaranteedLegendary !== undefined ? loadedData.guaranteedLegendary : false;
+
+            // Re-calculate MPS 
+            updateMoneyPerSecond();
+        }
+
+        /**
+         * Sets up the onSnapshot listener for subsequent real-time updates.
+         */
+        function setupRealtimeListener() {
+            // Stop any existing listener
+            if (unsubscribeRealtime) {
+                unsubscribeRealtime();
+                unsubscribeRealtime = null;
+            }
+            
+            // Start loops only after data is loaded
+            startMoneyLoop();
+            startCooldownLoop();
+            
+            const docRef = getGameDataRef();
+            if (!docRef) return;
+
+            // Start new listener for real-time sync
+            unsubscribeRealtime = onSnapshot(docRef, (docSnap) => {
+                // This listener should only update the state and UI, 
+                // but not restart the loops (which are already running).
+                if (docSnap.exists()) {
+                    const loadedData = docSnap.data();
+                    updateGameStateFromData(loadedData);
+                    updateUI(); 
+                }
+            }, (error) => {
+                console.error("Error listening to game state:", error);
+                showModal("Realtime Error", "Lost connection to the game server. Please refresh and load data again.", 'fas fa-wifi', 'text-red-500');
+            });
+        }
+
+        async function saveGameState() {
+            const docRef = getGameDataRef();
+            if (!docRef || !isDataLoaded) {
+                console.error("Cannot save: Data not loaded or DB/user ID not ready.");
+                showModal("Save Error", "Game data must be loaded before you can save.", 'fas fa-exclamation-triangle', 'text-yellow-500');
+                return;
+            }
+
+            // Save essential state + shop state
+            const dataToSave = {
+                money: gameState.money,
+                inventory: gameState.inventory,
+                equippedPlayers: gameState.equippedPlayers,
+                lastSpinTime: gameState.lastSpinTime,
+                
+                // Shop State
+                multiplier: gameState.multiplier,
+                dualEquip: gameState.dualEquip,
+                noCooldown: gameState.noCooldown,
+                spinBoosts: gameState.spinBoosts,
+                guaranteedLegendary: gameState.guaranteedLegendary,
+            };
+
+            await setDoc(docRef, dataToSave, { merge: true }).catch(error => {
+                console.error("Error saving game state:", error);
+                throw new Error("Save operation failed.");
+            });
+        }
+        
+        /**
+         * Function to explicitly save data (called by button click).
+         */
+        async function saveDataExplicitly() {
+            if (!isDataLoaded) {
+                showModal("Save Required", "Please load your data first using the 'Load Data' button.", 'fas fa-lock', 'text-yellow-500');
+                return;
+            }
+            
+            try {
+                await saveGameState();
+                showModal("Data Saved!", "Your current game progress has been successfully saved to the cloud.", 'fas fa-save', 'text-blue-500');
+            } catch (e) {
+                showModal("Save Failed", "Could not save progress. Check console for details.", 'fas fa-exclamation-circle', 'text-red-500');
+            }
+        }
+
+        /**
+         * Resets the entire game state to default.
+         */
+        async function resetData() {
+            // Stop listeners and loops first
+            if (unsubscribeRealtime) unsubscribeRealtime();
+            if (gameLoopInterval) clearInterval(gameLoopInterval);
+            if (updateCooldownInterval) clearInterval(updateCooldownInterval);
+
+            // Overwrite current state with initial state (deep copy to be safe)
+            const resetState = JSON.parse(JSON.stringify(INITIAL_GAME_STATE));
+            updateGameStateFromData(resetState); // Applies the reset state to global object
+            
+            // Clear flag and force re-enable load button
+            isDataLoaded = false;
+            document.getElementById('load-data-button').disabled = false;
+            document.getElementById('load-data-button').innerHTML = '<i class="fas fa-download mr-2"></i> Load Data';
+
+
+            // Save the reset state to Firestore
+            await saveGameState(); 
+            
+            // Re-render UI and ensure active content is hidden
+            updateUI(); 
+            updateUIAfterLoad();
+            
+            // Show success modal (handled after confirmation modal closes)
+            showModal("Data Reset Complete", "Your game data has been completely wiped. Starting fresh!", 'fas fa-eraser', 'text-red-500');
+        }
+
+        // --- Game Logic Functions ---
+
+        /**
+         * Determines the rolled player, incorporating luck boosts and guarantees.
+         * (Omitted for brevity, logic remains the same as previous response)
+         */
+        function getGameFromRNG() {
+            // 1. Handle Guaranteed Legendary+ Spin
+            if (gameState.guaranteedLegendary) {
+                const highTierDistribution = [
+                    { name: "Toni Kroos", chance: 50 }, // Legendary
+                    { name: "Xavi", chance: 35 },          // Mythic
+                    { name: "Luka Modric", chance: 15 },    // Godly
+                ];
+                const highTierRoll = Math.random() * 100;
+                let highTierCumulative = 0;
+                for (const player of highTierDistribution) {
+                    highTierCumulative += player.chance;
+                    if (highTierRoll < highTierCumulative) {
+                         return GAME_DATA.find(g => g.name === player.name);
+                    }
+                }
+            }
+
+            // 2. Standard or Luck Boosted Spin
+            const roll = Math.random() * 100;
+            let cumulativeRarity = 0;
+            let currentRarityData = JSON.parse(JSON.stringify(GAME_DATA)); 
+            
+            if (gameState.spinBoosts > 0) {
+                for(let i = 3; i < currentRarityData.length; i++) {
+                    currentRarityData[i].rarity = currentRarityData[i].rarity * 2;
+                }
+                currentRarityData[0].rarity = currentRarityData[0].rarity - 20;
+            }
+
+            for (const game of currentRarityData) {
+                cumulativeRarity += game.rarity;
+                if (roll < cumulativeRarity) {
+                    return GAME_DATA.find(g => g.name === game.name);
+                }
+            }
+            
+            return GAME_DATA[0];
+        }
+
+        function updateMoneyPerSecond() {
+            const totalBaseMps = gameState.equippedPlayers.reduce((sum, player) => sum + player.mps, 0);
+            gameState.moneyPerSecond = totalBaseMps * gameState.multiplier;
+        }
+        
+        // --- UI Update Functions ---
+
+        /**
+         * Hides/shows and enables/disables core game functionality based on data load status.
+         */
+        function updateUIAfterLoad() {
+            const activeElements = document.querySelectorAll('.game-active-content');
+            const spinButton = document.getElementById('spin-button');
+            const saveButton = document.getElementById('save-data-button');
+            const resetButton = document.getElementById('reset-data-button');
+            const loadButton = document.getElementById('load-data-button');
+            
+            if (isDataLoaded) {
+                activeElements.forEach(el => el.classList.remove('opacity-0'));
+                loadButton.disabled = true;
+                loadButton.innerHTML = '<i class="fas fa-check mr-2"></i> Loaded';
+                spinButton.disabled = false;
+                spinButton.innerHTML = '<i class="fas fa-spinner mr-2"></i> Spin';
+                saveButton.disabled = false;
+                resetButton.disabled = false;
+            } else {
+                activeElements.forEach(el => el.classList.add('opacity-0'));
+                spinButton.disabled = true;
+                spinButton.innerHTML = '<i class="fas fa-lock mr-2"></i> Load Data First';
+                saveButton.disabled = true;
+                resetButton.disabled = true;
+            }
+        }
+
+        function updateUI() {
+            // Always update global stats regardless of load state
+            const moneyDisplay = document.getElementById('money-display');
+            if (moneyDisplay) {
+                moneyDisplay.textContent = `$${Math.floor(gameState.money).toLocaleString()}`;
+            }
+            
+            const multiplierDisplay = document.getElementById('multiplier-display');
+            if (multiplierDisplay) {
+                multiplierDisplay.textContent = `Multiplier: x${gameState.multiplier}`;
+            }
+
+            const mpsDisplay = document.getElementById('equipped-mps-display');
+            if (mpsDisplay) {
+                if (gameState.equippedPlayers.length > 0) {
+                    const playerNames = gameState.equippedPlayers.map(p => p.name).join(' & ');
+                    mpsDisplay.innerHTML = `${playerNames} (<i class="fas fa-sack-dollar"></i> $${Math.floor(gameState.moneyPerSecond).toLocaleString()}/s)`;
+                    mpsDisplay.classList.remove('text-blue-600');
+                    mpsDisplay.classList.add('text-green-600');
+                } else {
+                    mpsDisplay.textContent = 'None ($0)';
+                    mpsDisplay.classList.add('text-blue-600');
+                    mpsDisplay.classList.remove('text-green-600');
+                }
+            }
+            
+            const slotCapacityDisplay = document.getElementById('slot-capacity-display');
+            if (slotCapacityDisplay) {
+                 const maxCopies = 3; 
+                 const equipStatus = gameState.dualEquip ? 'Dual Equip Unlocked' : 'Single Equip Slot';
+                 slotCapacityDisplay.textContent = `Max copies per card: ${maxCopies} | Equip Slot Status: ${equipStatus}`;
+            }
+
+            const boostContainer = document.getElementById('spin-boost-display');
+            const boostCount = document.getElementById('boost-count');
+            
+            if (gameState.spinBoosts > 0) {
+                boostContainer.classList.remove('hidden');
+                boostCount.textContent = gameState.spinBoosts;
+            } else {
+                boostContainer.classList.add('hidden');
+            }
+
+            // Only render inventory and shop if data is loaded
+            if (isDataLoaded) {
+                renderInventory();
+                renderShop(); 
+            } else {
+                // Clear inventory/shop displays if not loaded
+                document.getElementById('inventory-list').innerHTML = '<p class="text-gray-500 italic col-span-full">Inventory requires data to be loaded.</p>';
+                document.getElementById('shop-items-list').innerHTML = ''; // Shop items will re-render empty
+            }
+        }
+
+        function renderRarityTable() {
+            const tbody = document.getElementById('rarity-table-body');
+            if (!tbody) return; 
+            // Rarity table is always visible, but only enabled after load.
+            tbody.innerHTML = GAME_DATA.map(game => `
+                <tr class="hover:bg-gray-50 transition duration-150">
+                    <td class="py-3 px-4 text-gray-800 font-medium">${game.name}</td>
+                    <td class="py-3 px-4">
+                        <span class="${game.color} text-white text-xs font-bold px-2 py-1 rounded-full shadow-md">${game.tier}</span>
+                    </td>
+                    <td class="py-3 px-4 text-sm font-mono text-blue-700">${game.rarity.toFixed(1)}%</td>
+                    <td class="py-3 px-4 text-sm text-green-700 font-semibold">$${game.mps.toLocaleString()}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderInventory() {
+            const list = document.getElementById('inventory-list');
+            if (!list) return;
+
+            list.innerHTML = ''; 
+            
+            if (gameState.inventory.length === 0) {
+                const emptyMessageElement = document.createElement('p');
+                emptyMessageElement.className = 'text-gray-500 italic col-span-full';
+                emptyMessageElement.textContent = 'Your inventory is empty. Spin to get some footballer cards!';
+                list.appendChild(emptyMessageElement);
+                return;
+            }
+
+            const sortedInventory = [...gameState.inventory].sort((a, b) => {
+                const gameA = GAME_DATA.find(g => g.name === a.name);
+                const gameB = GAME_DATA.find(g => g.name === b.name);
+                return (gameB?.mps || 0) - (gameA?.mps || 0);
+            });
+
+            sortedInventory.forEach(item => {
+                const gameDetails = GAME_DATA.find(g => g.name === item.name);
+                if (!gameDetails) return;
+
+                const isEquipped = gameState.equippedPlayers.some(p => p.name === item.name);
+                const maxEquipSlots = gameState.dualEquip ? 2 : 1;
+                const isSlotsFull = gameState.equippedPlayers.length >= maxEquipSlots && !isEquipped;
+                
+                const sellPrice = gameDetails.mps * 3;
+
+                const equipBtnClasses = isEquipped 
+                    ? 'bg-green-600 shadow-md'
+                    : (isSlotsFull ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-500 hover:bg-blue-600');
+                    
+                const equipButtonText = isEquipped 
+                    ? '<i class="fas fa-check mr-1 animate-pulse"></i> Equipped' 
+                    : (isSlotsFull ? 'Slots Full' : 'Equip');
+
+                const card = document.createElement('div');
+                
+                card.className = `p-4 rounded-xl shadow-lg border-l-4 transition-all duration-300 
+                    ${isEquipped ? 'bg-green-100 border-green-600 shadow-xl' : 'bg-white ' + gameDetails.color.replace('bg', 'border')}`;
+                
+                card.innerHTML = `
+                    <p class="text-xl font-bold text-gray-800">${item.name} x${item.count}</p>
+                    <p class="text-xs font-semibold mt-1 mb-2">
+                        <span class="${gameDetails.color} text-white px-2 py-0.5 rounded-full text-xs shadow-md">${gameDetails.tier}</span>
+                    </p>
+                    <p class="text-sm text-gray-600">Money/sec: <span class="font-semibold text-green-600">$${gameDetails.mps.toLocaleString()}</span></p>
+                    <div class="flex space-x-2 mt-3">
+                        <button
+                            class="flex-1 py-2 rounded-lg font-semibold text-white transition duration-200 ${equipBtnClasses}"
+                            onclick="equipGame('${item.name}')"
+                            ${isSlotsFull && !isEquipped ? 'disabled' : ''}
+                        >
+                            ${equipButtonText}
+                        </button>
+                        <button
+                            class="flex-1 py-2 rounded-lg font-semibold text-white transition duration-200 bg-red-500 hover:bg-red-600"
+                            onclick="sellGame('${item.name}')"
+                        >
+                            Sell ($${sellPrice.toLocaleString()})
+                        </button>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+        
+        function renderShop() {
+            const list = document.getElementById('shop-items-list');
+            if (!list) return;
+            list.innerHTML = '';
+            
+            Object.entries(SHOP_ITEMS).forEach(([key, item]) => {
+                let isPurchased = false;
+                let isConsumable = item.maxPurchases === Infinity;
+                let buttonText = `Buy for $${item.cost.toLocaleString()}`;
+                let buttonClasses = 'bg-green-600 hover:bg-green-700';
+
+                if (item.stateKey === 'multiplier' && gameState.multiplier > 1) {
+                    isPurchased = true;
+                } else if (item.stateKey === 'dualEquip' && gameState.dualEquip) { 
+                    isPurchased = true;
+                } else if (item.stateKey === 'noCooldown' && gameState.noCooldown) {
+                    isPurchased = true;
+                }
+                
+                if (isConsumable) {
+                    if (item.stateKey === 'spinBoosts') {
+                        if (gameState.spinBoosts > 0) buttonText = `Buy More ($${item.cost.toLocaleString()})`;
+                    } else if (item.stateKey === 'guaranteedLegendary') {
+                        if (gameState.guaranteedLegendary) {
+                            buttonText = `Active! (Spin Now)`;
+                            isPurchased = true; 
+                        } else {
+                            isPurchased = false;
+                        }
+                    }
+                }
+
+                const canAfford = gameState.money >= item.cost;
+                let isDisabled = false;
+
+                if (isPurchased && item.maxPurchases === 1) {
+                    buttonText = 'Purchased';
+                    buttonClasses = 'bg-gray-400 cursor-default';
+                    isDisabled = true;
+                } else if (!canAfford) {
+                     buttonClasses = 'bg-red-400 cursor-not-allowed';
+                     buttonText = 'Too Expensive!';
+                     isDisabled = true;
+                }
+                
+                if (isConsumable && canAfford) {
+                    isDisabled = false;
+                    if (item.stateKey === 'guaranteedLegendary' && gameState.guaranteedLegendary) {
+                         buttonClasses = 'bg-blue-500 cursor-default';
+                         isDisabled = true; 
+                    }
+                }
+                
+                const card = document.createElement('div');
+                card.className = `p-5 rounded-xl shadow-xl bg-white border-b-4 border-blue-500`;
+                
+                card.innerHTML = `
+                    <div class="flex items-center mb-3">
+                        <i class="${item.icon} text-blue-500 text-3xl mr-3"></i>
+                        <h3 class="text-xl font-bold text-gray-800">${item.name}</h3>
+                    </div>
+                    <p class="text-sm text-gray-600 mb-4">${item.effect}</p>
+                    <button 
+                        class="w-full py-3 rounded-lg font-extrabold text-white transition duration-200 ${buttonClasses}"
+                        onclick="buyItem('${key}')"
+                        ${isDisabled ? 'disabled' : ''}
+                    >
+                        ${buttonText}
+                    </button>
+                `;
+                list.appendChild(card);
+            });
+        }
+        
+        async function buyItem(itemId) {
+            if (!isDataLoaded) {
+                 showModal("Action Blocked", "Please load your game data first.", 'fas fa-lock', 'text-yellow-500');
+                 return;
+            }
+            const item = SHOP_ITEMS[itemId];
+            if (!item) return;
+
+            if (gameState.money < item.cost) {
+                showModal("Insufficient Funds", `You need $${item.cost.toLocaleString()} to purchase the ${item.name}.`, 'fas fa-hand-holding-dollar', 'text-red-500');
+                return;
+            }
+
+            // Check permanent purchases
+            if (item.maxPurchases === 1) {
+                if ((item.stateKey === 'multiplier' && gameState.multiplier > 1) || 
+                    (item.stateKey === 'dualEquip' && gameState.dualEquip) ||
+                    (item.stateKey === 'noCooldown' && gameState.noCooldown)) {
+                    showModal("Already Owned", `The ${item.name} is already active.`, 'fas fa-check-circle', 'text-green-500');
+                    return;
+                }
+            }
+            
+            if (itemId === 'LEGENDARY_SPIN' && gameState.guaranteedLegendary) {
+                 showModal("Active Spin in Progress", "You already have a Guaranteed Legendary+ Spin active! Use it first before buying another.", 'fas fa-exclamation-triangle', 'text-yellow-500');
+                 return;
+            }
+
+            
+            // --- Purchase Successful ---
+            gameState.money -= item.cost;
+            let purchaseMessage = `Purchased ${item.name} for $${item.cost.toLocaleString()}!`;
+            let icon = 'fas fa-money-check-dollar';
+
+            // Apply effect
+            switch (itemId) {
+                case '2x_MONEY':
+                    gameState.multiplier = 2;
+                    updateMoneyPerSecond();
+                    break;
+                case 'SLOT_UPGRADE':
+                    gameState.dualEquip = true; 
+                    purchaseMessage = `Dual Equip Slots purchased! You can now equip two players simultaneously.`;
+                    icon = 'fas fa-layer-group';
+                    break;
+                case 'LUCK_BOOST':
+                    gameState.spinBoosts += 10;
+                    purchaseMessage = `Purchased 2x Luck. You now have ${gameState.spinBoosts} boosted spins remaining!`;
+                    icon = 'fas fa-star';
+                    break;
+                case 'LEGENDARY_SPIN':
+                    gameState.guaranteedLegendary = true;
+                    purchaseMessage = `Guaranteed Legendary+ Spin is active! Your next spin will hit a Legendary, Mythic, or Godly player.`;
+                    icon = 'fas fa-crown';
+                    break;
+                case 'NO_COOLDOWN':
+                    gameState.noCooldown = true;
+                    purchaseMessage = `Cooldown removed permanently! Spin as fast as you can click!`;
+                    icon = 'fas fa-bolt';
+                    break;
+            }
+
+            // Save state and update UI
+            await saveGameState();
+            updateUI();
+            
+            showModal("Upgrade Complete!", purchaseMessage, icon, 'text-blue-500');
+        }
+
+        // --- UI Modal Functions ---
+
+        function showModal(title, message, iconClass, iconColor) {
+            const modalContainer = document.getElementById('modal-container');
+            const modalContent = document.getElementById('modal-content');
+            const singleButton = document.getElementById('modal-single-button');
+            const confirmButtons = document.getElementById('modal-confirm-buttons');
+            
+            if (!modalContainer || !modalContent) return; 
+
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            
+            const icon = document.getElementById('modal-icon');
+            icon.className = iconClass + ' ' + iconColor + ' mb-3 text-4xl';
+
+            singleButton.classList.remove('hidden');
+            confirmButtons.classList.add('hidden');
+
+            modalContainer.classList.remove('hidden');
+            modalContainer.classList.add('flex');
+            setTimeout(() => {
+                modalContent.classList.remove('scale-95', 'opacity-0');
+            }, 10);
+        }
+        
+        function showConfirmationModal(title, message, iconClass, iconColor, actionCallback) {
+            const modalContainer = document.getElementById('modal-container');
+            const modalContent = document.getElementById('modal-content');
+            const singleButton = document.getElementById('modal-single-button');
+            const confirmButtons = document.getElementById('modal-confirm-buttons');
+            const confirmAction = document.getElementById('modal-confirm-action');
+            
+            if (!modalContainer || !modalContent) return; 
+
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            
+            const icon = document.getElementById('modal-icon');
+            icon.className = iconClass + ' ' + iconColor + ' mb-3 text-4xl';
+
+            singleButton.classList.add('hidden');
+            confirmButtons.classList.remove('hidden');
+            confirmAction.textContent = title.includes('Reset') ? 'Reset Data' : 'Confirm Action';
+            confirmAction.className = 'bg-red-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-700 transition';
+
+
+            const oldConfirmAction = confirmAction.cloneNode(true);
+            confirmAction.parentNode.replaceChild(oldConfirmAction, confirmAction);
+            const newConfirmAction = oldConfirmAction;
+            
+            newConfirmAction.addEventListener('click', () => {
+                actionCallback();
+                closeModal();
+            });
+            
+            modalContainer.classList.remove('hidden');
+            modalContainer.classList.add('flex');
+            setTimeout(() => {
+                modalContent.classList.remove('scale-95', 'opacity-0');
+            }, 10);
+        }
+        
+        function showResetConfirmation() {
+            if (!isDataLoaded) {
+                 showModal("Action Blocked", "Please load your game data first.", 'fas fa-lock', 'text-yellow-500');
+                 return;
+            }
+            showConfirmationModal(
+                "Confirm Data Reset",
+                "Are you absolutely sure? This will permanently wipe ALL your money, inventory, and upgrades. This action cannot be undone!",
+                'fas fa-exclamation-triangle', 
+                'text-red-600', 
+                resetData
+            );
+        }
+
+        function closeModal() {
+            const modalContainer = document.getElementById('modal-container');
+            const modalContent = document.getElementById('modal-content');
+            
+            if (!modalContainer || !modalContent) return; 
+
+            modalContent.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modalContainer.classList.remove('flex');
+                modalContainer.classList.add('hidden');
+            }, 300);
+        }
+
+        // --- Core Game Loops and Actions ---
+
+        function startMoneyLoop() {
+            if (gameLoopInterval) clearInterval(gameLoopInterval);
+            gameLoopInterval = setInterval(() => {
+                const moneyGained = gameState.moneyPerSecond;
+                const moneyDisplay = document.getElementById('money-display');
+                
+                if (moneyGained > 0) {
+                    gameState.money += moneyGained;
+                    if (moneyDisplay) { 
+                        moneyDisplay.textContent = `$${Math.floor(gameState.money).toLocaleString()}`;
+                    }
+                    // Save state every 10 seconds of active money generation (10 ticks)
+                    if (Math.floor(Date.now() / 1000) % 10 === 0) {
+                        saveGameState();
+                    }
+                }
+            }, 1000); // Runs every second
+        }
+
+        function startCooldownLoop() {
+            if (updateCooldownInterval) clearInterval(updateCooldownInterval);
+            updateCooldownInterval = setInterval(updateSpinCooldown, 500); // Check every half second
+        }
+
+        function updateSpinCooldown() {
+            const spinButton = document.getElementById('spin-button');
+            const cooldownDisplay = document.getElementById('cooldown-display');
+            
+            if (!spinButton || !cooldownDisplay || !isDataLoaded) return;
+
+            if (gameState.noCooldown) {
+                spinButton.disabled = false;
+                spinButton.innerHTML = '<i class="fas fa-bolt mr-2 text-yellow-400"></i> Spin Fast!';
+                cooldownDisplay.textContent = 'Cooldown: Disabled (Shop Upgrade)';
+                return;
+            }
+
+            const now = Date.now();
+            const lastSpin = gameState.lastSpinTime;
+            const cooldownEnd = lastSpin + gameState.cooldownDuration + gameState.spinDuration;
+            const remainingTime = Math.max(0, cooldownEnd - now);
+
+            if (remainingTime > 0) {
+                spinButton.disabled = true;
+                const seconds = Math.ceil(remainingTime / 1000);
+                cooldownDisplay.textContent = `Cooldown: ${seconds} seconds`;
+            } else {
+                spinButton.disabled = false;
+                spinButton.innerHTML = '<i class="fas fa-spinner mr-2"></i> Spin';
+                cooldownDisplay.textContent = 'Cooldown: Ready!';
+            }
+        }
+
+        async function startSpin() {
+            if (!isDataLoaded) {
+                 showModal("Action Blocked", "Please load your game data first.", 'fas fa-lock', 'text-yellow-500');
+                 return;
+            }
+
+            const now = Date.now();
+            const cooldownEnd = gameState.lastSpinTime + gameState.cooldownDuration + gameState.spinDuration;
+            
+            if (!gameState.noCooldown && now < cooldownEnd) {
+                showModal("Hold On!", `You need to wait for the spin cooldown to finish. Remaining: ${Math.ceil((cooldownEnd - now) / 1000)}s`, 'fas fa-clock', 'text-yellow-500');
+                return;
+            }
+
+            const spinButton = document.getElementById('spin-button');
+            const resultContainer = document.getElementById('spin-result-container');
+            
+            if (!spinButton || !resultContainer) {
+                console.error("Spin UI elements not found.");
+                return;
+            }
+            
+            spinButton.disabled = true;
+            spinButton.innerHTML = '<i class="fas fa-truck-loading mr-2 animate-spin"></i> Spinning...';
+            resultContainer.innerHTML = `<p class="text-xl font-bold text-gray-500 spinning-result">...RNG in Progress...</p>`;
+            resultContainer.classList.add('overflow-hidden');
+
+            await new Promise(resolve => setTimeout(resolve, gameState.spinDuration));
+
+            const newGame = getGameFromRNG();
+
+            gameState.lastSpinTime = Date.now();
+            let consumedBoosts = false;
+            let consumedLegendary = false;
+
+            if (gameState.guaranteedLegendary) {
+                gameState.guaranteedLegendary = false;
+                consumedLegendary = true;
+            }
+            if (gameState.spinBoosts > 0 && !consumedLegendary) {
+                gameState.spinBoosts -= 1;
+                consumedBoosts = true;
+            }
+
+            const existingItemIndex = gameState.inventory.findIndex(item => item.name === newGame.name);
+            const maxCopies = 3; 
+            let spinResultHtml = '';
+            let isDuplicate = existingItemIndex !== -1;
+
+            if (isDuplicate) {
+                if (gameState.inventory[existingItemIndex].count < maxCopies) {
+                    gameState.inventory[existingItemIndex].count += 1;
+                    spinResultHtml = `
+                        <div class="p-4 bg-green-50 border-2 border-green-300 rounded-xl spinning-result shadow-md">
+                            <p class="text-2xl font-extrabold text-gray-800">You got a duplicate: ${newGame.name} Card!</p>
+                            <p class="text-sm font-semibold mt-1">
+                                <span class="${newGame.color} text-white px-2 py-0.5 rounded-full text-xs shadow-lg">${newGame.tier}</span>
+                                | <span class="text-green-700">$${newGame.mps.toLocaleString()}/sec</span>
+                            </p>
+                            <p class="mt-2 text-sm text-gray-600">You now have ${gameState.inventory[existingItemIndex].count} copies! ${consumedBoosts ? '(Luck Boost used)' : ''}</p>
+                        </div>
+                    `;
+                } else {
+                    const cashBonus = newGame.mps * 3;
+                    gameState.money += cashBonus;
+                    spinResultHtml = `
+                        <div class="p-4 bg-yellow-50 border-2 border-yellow-300 rounded-xl spinning-result shadow-md">
+                            <p class="text-2xl font-extrabold text-gray-800">Max Copies Reached!</p>
+                            <p class="text-sm font-semibold mt-1">
+                                <span class="${newGame.color} text-white px-2 py-0.5 rounded-full text-xs shadow-lg">${newGame.tier}</span>
+                                | <span class="text-yellow-700">Compensation: $${cashBonus.toLocaleString()}</span>
+                            </p>
+                            <p class="mt-2 text-sm text-gray-600">${newGame.name} (${maxCopies} copies) sold automatically for cash. ${consumedBoosts ? '(Luck Boost used)' : ''}</p>
+                        </div>
+                    `;
+                }
+            } else {
+                gameState.inventory.push({ name: newGame.name, count: 1 });
+                spinResultHtml = `
+                    <div class="p-4 bg-green-50 border-2 border-green-300 rounded-xl spinning-result shadow-md">
+                        <p class="text-2xl font-extrabold text-gray-800">New Player Unlocked: ${newGame.name}!</p>
+                        <p class="text-sm font-semibold mt-1">
+                            <span class="${newGame.color} text-white px-2 py-0.5 rounded-full text-xs shadow-lg">${newGame.tier}</span>
+                            | <span class="text-green-700">$${newGame.mps.toLocaleString()}/sec</span>
+                        </p>
+                        ${consumedBoosts ? '<p class="mt-2 text-xs text-purple-600">Luck Boost used!</p>' : ''}
+                        ${consumedLegendary ? '<p class="mt-2 text-xs text-yellow-600">Guaranteed Legendary+ Spin used!</p>' : ''}
+                    </div>
+                `;
+            }
+
+            await saveGameState();
+            updateUI(); 
+            resultContainer.innerHTML = spinResultHtml;
+            resultContainer.classList.remove('overflow-hidden');
+            updateSpinCooldown();
+        }
+
+        function equipGame(gameName) {
+            if (!isDataLoaded) {
+                 showModal("Action Blocked", "Please load your game data first.", 'fas fa-lock', 'text-yellow-500');
+                 return;
+            }
+            const gameDetails = GAME_DATA.find(g => g.name === gameName);
+            const equippedNames = gameState.equippedPlayers.map(p => p.name);
+            const maxEquipSlots = gameState.dualEquip ? 2 : 1;
+            
+            if (!gameDetails) return;
+
+            const isCurrentlyEquipped = equippedNames.includes(gameName);
+
+            if (isCurrentlyEquipped) {
+                gameState.equippedPlayers = gameState.equippedPlayers.filter(p => p.name !== gameName);
+                updateMoneyPerSecond();
+                updateUI();
+                saveGameState();
+                showModal("Unequipped!", `${gameName} has been removed from your active lineup.`, 'fas fa-minus-circle', 'text-yellow-500');
+                return;
+            }
+
+            if (gameState.equippedPlayers.length >= maxEquipSlots) {
+                showModal(
+                    "Slots Full!", 
+                    `You can only equip ${maxEquipSlots} player${maxEquipSlots > 1 ? 's' : ''}. Buy the Dual Equip Slots upgrade in the Shop to equip a second player!`, 
+                    'fas fa-exclamation-circle', 
+                    'text-red-500'
+                );
+                return;
+            }
+
+            gameState.equippedPlayers.push({ 
+                name: gameDetails.name, 
+                mps: gameDetails.mps 
+            });
+            
+            updateMoneyPerSecond();
+            updateUI();
+            saveGameState();
+
+            const slotsUsed = gameState.equippedPlayers.length;
+            const equipMessage = slotsUsed === 1 
+                ? `${gameDetails.name} is now generating $${Math.floor(gameState.moneyPerSecond).toLocaleString()}/sec for you (x${gameState.multiplier} multiplier applied)!`
+                : `${gameDetails.name} equipped in Slot 2! Total generation: $${Math.floor(gameState.moneyPerSecond).toLocaleString()}/sec.`;
+
+            showModal("Equipped!", equipMessage, 'fas fa-gears', 'text-green-500');
+        }
+        
+        function sellGame(gameName) {
+            if (!isDataLoaded) {
+                 showModal("Action Blocked", "Please load your game data first.", 'fas fa-lock', 'text-yellow-500');
+                 return;
+            }
+            const gameDetails = GAME_DATA.find(g => g.name === gameName);
+            const existingItemIndex = gameState.inventory.findIndex(item => item.name === gameName);
+
+            if (!gameDetails || existingItemIndex === -1 || gameState.inventory[existingItemIndex].count <= 0) {
+                showModal("Error", "Player card not found or inventory count is zero.", 'fas fa-times-circle', 'text-red-500');
+                return;
+            }
+
+            const sellPrice = gameDetails.mps * 3;
+
+            const isEquipped = gameState.equippedPlayers.some(p => p.name === gameName);
+
+            if (isEquipped) {
+                gameState.equippedPlayers = gameState.equippedPlayers.filter(p => p.name !== gameName);
+                updateMoneyPerSecond();
+            }
+
+            gameState.money += sellPrice;
+            gameState.inventory[existingItemIndex].count -= 1;
+
+            if (gameState.inventory[existingItemIndex].count <= 0) {
+                gameState.inventory.splice(existingItemIndex, 1);
+            }
+
+            saveGameState();
+            updateUI();
+            showModal("Sold!", `Sold 1x ${gameName} card for $${sellPrice.toLocaleString()}!`, 'fas fa-cash-register', 'text-green-500');
+        }
+
+
+        // --- Event Listeners and Init ---
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initFirebase();
+            renderRarityTable();
+            updateUI(); // Initial render of $0 and uninitialized state
+
+            // Setup Tab functionality (same as before)
+            const tabButtons = document.querySelectorAll('.tab-button');
+            const tabPanes = document.querySelectorAll('.tab-pane');
+
+            tabButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    const targetTab = button.getAttribute('data-tab');
+
+                    tabButtons.forEach(btn => {
+                        btn.classList.remove('active', 'bg-blue-600', 'text-white', 'shadow-lg');
+                        btn.classList.add('text-gray-700', 'hover:bg-gray-100');
+                    });
+                    
+                    button.classList.add('active', 'bg-blue-600', 'text-white', 'shadow-lg');
+                    button.classList.remove('text-gray-700', 'hover:bg-gray-100');
+
+                    tabPanes.forEach(pane => {
+                        pane.classList.add('hidden');
+                        if (pane.id === `${targetTab}-tab`) {
+                            pane.classList.remove('hidden');
+                            updateUI(); 
+                            // Ensure active content visibility is managed here too
+                            updateUIAfterLoad();
+                        }
+                    });
+                });
+            });
+        });
+        
+    </script>
+</body>
+</html>
